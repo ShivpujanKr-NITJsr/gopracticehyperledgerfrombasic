@@ -1,0 +1,5 @@
+env: "dev"
+storage: "storage/storage.db"
+http:
+  port: ":8080"
+  mode: "debug"
