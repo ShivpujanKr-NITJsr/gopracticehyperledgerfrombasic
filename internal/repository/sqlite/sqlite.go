@@ -1,18 +1,18 @@
 package sqlite
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/config"
-	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/types"
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/models"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 type Sqlite struct {
-	Db *sql.DB
+	Db *gorm.DB
 }
 
 func NewSqlite(cfg *config.Config) (*Sqlite, error) {
@@ -22,21 +22,11 @@ func NewSqlite(cfg *config.Config) (*Sqlite, error) {
 		}
 	}
 
-	db, err := sql.Open("sqlite3", cfg.StoragePath)
-
+	db, err := gorm.Open(sqlite.Open(cfg.StoragePath), &gorm.Config{})
 	if err != nil {
 		return nil, err
 	}
-
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS students (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	name TEXT,
-	email TEXT,
-	age INTEGER
-	)`)
-
-	if err != nil {
-		db.Close()
+	if err := db.AutoMigrate(&models.Student{}); err != nil {
 		return nil, err
 	}
 	return &Sqlite{
@@ -46,82 +36,33 @@ func NewSqlite(cfg *config.Config) (*Sqlite, error) {
 }
 
 func (s *Sqlite) CreateStudent(name string, email string, age int) (int64, error) {
-	stmt, err := s.Db.Prepare("INSERT INTO students (name, email,age) VALUES (?,?,?)")
-
-	if err != nil {
+	student := models.Student{Name: name, Email: email, Age: age}
+	if err := s.Db.Create(&student).Error; err != nil {
 		return 0, err
 	}
-	defer stmt.Close()
-
-	result, err := stmt.Exec(name, email, age)
-
-	if err != nil {
-
-		return 0, err
-	}
-
-	lastId, err := result.LastInsertId()
-
-	if err != nil {
-		return 0, err
-	}
-
-	return lastId, nil
-
+	return int64(student.Id), nil
 }
 
-func (s *Sqlite) GetStudentById(id int64) (types.Student, error) {
-
-	stmt, err := s.Db.Prepare("SELECT id,name,email,age FROM students WHERE id = ? LIMIT 1")
-	if err != nil {
-		return types.Student{}, err
-	}
-
-	defer stmt.Close()
-
-	var student types.Student
-
-	err = stmt.QueryRow(id).Scan(&student.Id, &student.Name, &student.Email, &student.Age)
-
-	if err != nil {
-
-		if err == sql.ErrNoRows {
-			return types.Student{}, fmt.Errorf("no student found with id: %s", fmt.Sprint(id))
-		}
-		return types.Student{}, fmt.Errorf("query error: %w", err)
+func (s *Sqlite) GetStudentById(id int64) (models.Student, error) {
+	var student models.Student
+	if err := s.Db.First(&student, id).Error; err != nil {
+		return models.Student{}, err
 	}
 	return student, nil
 }
 
-func (s *Sqlite) GetStudents() ([]types.Student, error) {
-	stmt, err := s.Db.Prepare("SELECT id,name,email,age FROM students")
-
-	if err != nil {
+func (s *Sqlite) GetStudents() ([]models.Student, error) {
+	students := make([]models.Student, 0)
+	if err := s.Db.Find(&students).Error; err != nil {
 		return nil, err
-	}
-
-	defer stmt.Close()
-
-	rows, err := stmt.Query()
-
-	if err != nil {
-		return nil, err
-	}
-
-	defer rows.Close()
-
-	var students []types.Student
-
-	for rows.Next() {
-		var student types.Student
-
-		err := rows.Scan(&student.Id, &student.Name, &student.Email, &student.Age)
-
-		if err != nil {
-			return nil, err
-		}
-
-		students = append(students, student)
 	}
 	return students, nil
+}
+
+func (s *Sqlite) Close() error {
+	sqlDB, err := s.Db.DB()
+	if err != nil {
+		return err
+	}
+	return sqlDB.Close()
 }

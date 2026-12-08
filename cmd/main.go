@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/config"
+	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/handler"
 	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/repository/sqlite"
+	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/router"
+	"github.com/ShivpujanKr-NITJsr/gopractice2/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -24,21 +27,26 @@ func main() {
 	if err != nil {
 		log.Fatal("initialize database: ", err)
 	}
-	defer DbStore.Db.Close()
+	defer DbStore.Close()
 
 	// create and setup router and handler
 	if cfg.HTTPServer.Mode == "debug" {
 		gin.SetMode(gin.DebugMode)
 		slog.Info("Running in ", slog.String("mode", gin.DebugMode), slog.String("port", cfg.HTTPServer.Port))
 	}
-	app := gin.Default()
+	/***app := gin.Default()
 
 	app.GET("/HEALTH", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"Success": true,
 			"Message": "Service is running",
 		})
-	})
+	})***/
+
+	studentService := service.NewStudentService(DbStore)
+	studentHandler := handler.NewStudentHandler(*studentService)
+	handlers := &router.Handlers{StudentHandler: studentHandler}
+	router := router.SetUpRouter(handlers)
 	done := make(chan os.Signal, 1)
 
 	signal.Notify(done, os.Interrupt, syscall.SIGTERM, syscall.SIGINT)
@@ -46,7 +54,7 @@ func main() {
 	// setup server
 	server := &http.Server{
 		Addr:    cfg.HTTPServer.Port,
-		Handler: app,
+		Handler: router,
 	}
 
 	serverErr := make(chan error, 1)
